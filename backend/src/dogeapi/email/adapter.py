@@ -2,18 +2,23 @@
 
 The default :class:`NoopMailer` is used whenever ``FEATURE_EMAIL_DELIVERY``
 is false: it logs the email and discards it. Real backends (:class:`SMTPMailer`,
-:class:`ResendMailer`) are constructed lazily so missing optional deps don't
-break the import.
+:class:`ResendMailer`, :class:`SequenzyMailer`) are constructed lazily so
+missing optional deps don't break the import.
 """
 
 from __future__ import annotations
 
+import html as html_lib
 import logging
 from typing import Protocol
+
+import httpx
 
 from dogeapi.settings import Settings
 
 logger = logging.getLogger(__name__)
+
+SEQUENZY_SEND_URL = "https://api.sequenzy.com/api/v1/transactional/send"
 
 
 class Mailer(Protocol):
@@ -87,12 +92,58 @@ class ResendMailer:
         resend.Emails.send(params)  # type: ignore[arg-type]
 
 
+class SequenzyMailer:
+    """Sequenzy transactional HTTP API mailer."""
+
+    def __init__(self, settings: Settings, *, timeout: float = 10.0):
+        if not settings.SEQUENZY_API_KEY:
+            raise RuntimeError("SEQUENZY_API_KEY is not set")
+        self.settings = settings
+        self.timeout = timeout
+
+    async def send(self, *, to: str, subject: str, html: str, text: str | None = None) -> None:
+        body = html or (f"<pre>{html_lib.escape(text)}</pre>" if text else "")
+        payload: dict[str, object] = {
+            "to": to,
+            "subject": subject,
+            "body": body,
+        }
+        if self.settings.EMAIL_FROM:
+            payload["from"] = self.settings.EMAIL_FROM
+
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            response = await client.post(
+                SEQUENZY_SEND_URL,
+                headers={
+                    "Authorization": f"Bearer {self.settings.SEQUENZY_API_KEY}",
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+            )
+
+        data: object = None
+        try:
+            data = response.json()
+        except ValueError:
+            data = None
+
+        if response.status_code >= 400 or (isinstance(data, dict) and data.get("success") is False):
+            detail = (
+                str(data.get("error"))
+                if isinstance(data, dict) and data.get("error")
+                else response.text or response.reason_phrase
+            )
+            raise RuntimeError(f"Sequenzy send failed ({response.status_code}): {detail}")
+
+
 def build_mailer(settings: Settings) -> Mailer:
     """Construct the mailer matching configured settings."""
     if not settings.FEATURE_EMAIL_DELIVERY:
         return NoopMailer()
     if settings.EMAIL_PROVIDER == "resend":
         return ResendMailer(settings)
+    if settings.EMAIL_PROVIDER == "sequenzy":
+        return SequenzyMailer(settings)
     return SMTPMailer(settings)
 
 

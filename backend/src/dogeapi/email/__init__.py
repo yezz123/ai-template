@@ -9,6 +9,7 @@ from __future__ import annotations
 from dogeapi.email.adapter import (
     NoopMailer,
     ResendMailer,
+    SequenzyMailer,
     SMTPMailer,
     build_mailer,
     send_email_verification,
@@ -21,6 +22,7 @@ __all__ = (
     "NoopMailer",
     "ResendMailer",
     "SMTPMailer",
+    "SequenzyMailer",
     "build_mailer",
     "send_email_verification",
     "send_invitation_email",
