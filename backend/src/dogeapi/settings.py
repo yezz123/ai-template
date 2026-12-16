@@ -19,7 +19,7 @@ from pydantic import computed_field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 EnvName = Literal["development", "staging", "production", "test"]
-EmailProvider = Literal["smtp", "resend"]
+EmailProvider = Literal["smtp", "resend", "sequenzy"]
 
 
 class Settings(BaseSettings):
@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     EMAIL_PROVIDER: EmailProvider = "smtp"
     EMAIL_FROM: str = "AI Template <noreply@dogeapi.local>"
     RESEND_API_KEY: str = ""
+    SEQUENZY_API_KEY: str = ""
     SMTP_HOST: str = "localhost"
     SMTP_PORT: int = 1025
     SMTP_USER: str = ""
@@ -142,6 +143,8 @@ class Settings(BaseSettings):
         if should_validate_integrations and self.FEATURE_EMAIL_DELIVERY:
             if self.EMAIL_PROVIDER == "resend" and not self.RESEND_API_KEY:
                 raise ValueError("RESEND_API_KEY is required when Resend email delivery is enabled")
+            if self.EMAIL_PROVIDER == "sequenzy" and not self.SEQUENZY_API_KEY:
+                raise ValueError("SEQUENZY_API_KEY is required when Sequenzy email delivery is enabled")
             if self.EMAIL_PROVIDER == "smtp" and self.SMTP_HOST != "localhost" and not self.SMTP_USER:
                 raise ValueError("SMTP_USER is required for non-local SMTP email delivery")
 
