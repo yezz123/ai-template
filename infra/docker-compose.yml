@@ -140,7 +140,9 @@ services:
       <<: *backend-network-env
       APP_BASE_URL: ${APP_BASE_URL:-http://backend:8000}
     ports:
-      - "8000:8000"
+      # Keep direct backend access local. External requests should pass through
+      # Nginx, which overwrites X-Forwarded-For with the actual client address.
+      - "127.0.0.1:8000:8000"
 
   # ── Frontends ──────────────────────────────────────────────────────────
   frontend:
